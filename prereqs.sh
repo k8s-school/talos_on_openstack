@@ -23,6 +23,31 @@ sudo apt update
 echo "Installing basic tools (jq, unzip, curl, wget)..."
 sudo apt install -y jq unzip curl wget python3-openstackclient
 
+# Synchronize the clock: a late bastion breaks TLS ("certificate is not yet valid")
+# Some sites (e.g. CC-IN2P3) block the public NTP servers but their gateway answers NTP
+if systemctl cat systemd-timesyncd &> /dev/null; then
+    NTP_SERVERS="${NTP_SERVERS:-ntp.ubuntu.com $(ip -4 route show default | awk '{print $3}' | sort -u | xargs)}"
+    echo "Configuring NTP servers: ${NTP_SERVERS}..."
+    sudo mkdir -p /etc/systemd/timesyncd.conf.d
+    printf '[Time]\nNTP=%s\n' "$NTP_SERVERS" | sudo tee /etc/systemd/timesyncd.conf.d/bastion.conf > /dev/null
+    sudo timedatectl set-ntp true
+    sudo systemctl restart systemd-timesyncd
+    # Created at the first answer since the restart. A server that does not
+    # answer takes about 10 s per address.
+    synced="/run/systemd/timesync/synchronized"
+    for _ in $(seq 60); do
+        [ -e "$synced" ] && break
+        sleep 2
+    done
+    if [ -e "$synced" ]; then
+        echo "Clock synchronized: $(date -u)"
+    else
+        echo "WARNING: clock not synchronized, set NTP_SERVERS to a server reachable from here" >&2
+    fi
+else
+    echo "WARNING: systemd-timesyncd not found, check the clock synchronization yourself" >&2
+fi
+
 # Install OpenTofu
 echo "Installing OpenTofu v${TOFU_VERSION}..."
 if command -v tofu &> /dev/null; then
