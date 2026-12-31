@@ -15,15 +15,8 @@ if [ "$EUID" -eq 0 ]; then
     exit 1
 fi
 
-# Update package list
-echo "Updating package list..."
-sudo apt update
-
-# Install basic tools
-echo "Installing basic tools (jq, unzip, curl, wget)..."
-sudo apt install -y jq unzip curl wget python3-openstackclient
-
 # Synchronize the clock: a late bastion breaks TLS ("certificate is not yet valid")
+# and apt ("Release file is not valid yet"), so do it first
 # Some sites (e.g. CC-IN2P3) block the public NTP servers but their gateway answers NTP
 if systemctl cat systemd-timesyncd &> /dev/null; then
     NTP_SERVERS="${NTP_SERVERS:-ntp.ubuntu.com $(ip -4 route show default | awk '{print $3}' | sort -u | xargs)}"
@@ -47,6 +40,14 @@ if systemctl cat systemd-timesyncd &> /dev/null; then
 else
     echo "WARNING: systemd-timesyncd not found, check the clock synchronization yourself" >&2
 fi
+
+# Update package list
+echo "Updating package list..."
+sudo apt update
+
+# Install basic tools
+echo "Installing basic tools (jq, unzip, curl, wget)..."
+sudo apt install -y jq unzip curl wget python3-openstackclient
 
 # Install OpenTofu
 echo "Installing OpenTofu v${TOFU_VERSION}..."
